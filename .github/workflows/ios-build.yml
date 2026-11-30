@@ -1,0 +1,76 @@
+name: CardAdmin Build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install tools
+        run: |
+          brew install xcodegen 2>/dev/null || true
+          brew install pnpm 2>/dev/null || true
+
+      - name: Generate project
+        run: xcodegen generate 2>&1
+
+      - name: Build IPA
+        env:
+          CODE_SIGNING_ALLOWED: NO
+          CODE_SIGNING_REQUIRED: NO
+        run: |
+          xcodebuild -project CardAdmin.xcodeproj \
+            -scheme CardAdmin \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            2>&1 | tail -30
+
+      - name: Package IPA
+        run: |
+          APP_PATH=$(find build/Build/Products -name "CardAdmin.app" -type d | head -1)
+          mkdir -p Payload
+          cp -r "$APP_PATH" Payload/
+          zip -qr CardAdmin-unsigned.ipa Payload
+          ls -lh CardAdmin-unsigned.ipa
+
+      - name: Upload IPA base64 to repo
+        if: success()
+        run: |
+          B64=$(base64 -i CardAdmin-unsigned.ipa)
+          PAT="${{ secrets.GITHUB_TOKEN }}"
+          SHA=$(curl -s -H "Authorization: token $PAT" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/contents/dist/CardAdmin-unsigned.ipa.b64?ref=main" \
+            | python3 -c "import sys,json;d=json.load(sys.stdin);print(d.get('sha','') if isinstance(d,dict) and 'sha' in d else '')")
+          python3 -c "
+          import json
+          body={'message':'ci: upload CardAdmin IPA base64','content':'$B64','branch':'main'}
+          if '$SHA': body['sha']='$SHA'
+          json.dump(body,open('/tmp/put.json','w'))
+          "
+          curl -s -X PUT -H "Authorization: token $PAT" -H "Accept: application/vnd.github+json" \
+            -H "Content-Type: application/json" --data @/tmp/put.json \
+            "https://api.github.com/repos/${{ github.repository }}/contents/dist/CardAdmin-unsigned.ipa.b64" \
+            | python3 -c "import sys,json;d=json.load(sys.stdin);print('uploaded' if d.get('commit') else d)"
+
+      - name: Upload artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cardadmin-ipa
+          path: CardAdmin-unsigned.ipa
+
+      - name: Write errors on failure
+        if: failure()
+        run: |
+          xcodebuild -project CardAdmin.xcodeproj -scheme CardAdmin -configuration Release -sdk iphoneos \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO 2>&1 | grep -i "error:" > ci-errors.md || echo "build failed, no error lines captured" > ci-errors.md
+          cat ci-errors.md
