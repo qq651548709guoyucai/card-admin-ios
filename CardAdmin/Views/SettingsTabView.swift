@@ -28,7 +28,7 @@ struct SettingsTabView: View {
                     HStack {
                         Text("版本")
                         Spacer()
-                        Text("1.0.0 (1)").foregroundStyle(.secondary)
+                        Text("1.0.1 (2)").foregroundStyle(.secondary)
                     }
                     HStack {
                         Text("后端")
