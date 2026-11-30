@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct CardListView: View {
     @EnvironmentObject var api: AdminAPI
@@ -114,6 +115,7 @@ struct CardListView: View {
 
 private struct CardRowView: View {
     let card: CardInfo
+    @State private var copied = false
 
     var statusColor: Color {
         switch card.status {
@@ -131,7 +133,23 @@ private struct CardRowView: View {
                 Text(card.cardKey)
                     .font(.system(.subheadline, design: .monospaced))
                     .fontWeight(.medium)
+                    .textSelection(.enabled)
                 Spacer()
+                if copied {
+                    Label("已复制", systemImage: "checkmark.circle.fill")
+                        .font(.caption).foregroundStyle(.green)
+                        .transition(.opacity)
+                } else {
+                    Button {
+                        copyKey()
+                    } label: {
+                        Image(systemName: "doc.on.doc")
+                            .font(.body)
+                            .foregroundStyle(.blue)
+                    }
+                    .buttonStyle(.borderless)
+                    .transition(.opacity)
+                }
                 Text(card.statusText)
                     .font(.caption.bold())
                     .padding(.horizontal, 8)
@@ -159,5 +177,16 @@ private struct CardRowView: View {
             }
         }
         .padding(.vertical, 4)
+        .contentShape(Rectangle())
+        .onTapGesture { copyKey() }
+    }
+
+    private func copyKey() {
+        UIPasteboard.general.string = card.cardKey
+        withAnimation { copied = true }
+        Task {
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            withAnimation { copied = false }
+        }
     }
 }

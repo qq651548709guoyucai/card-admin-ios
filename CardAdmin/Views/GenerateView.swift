@@ -9,6 +9,7 @@ struct GenerateView: View {
     @State private var isLoading = false
     @State private var result: GenerateResult?
     @State private var errorMsg = ""
+    @State private var copiedKey = ""
 
     let plans: [(id: String, label: String, days: Int)] = [
         ("day", "日卡（1天）", 1),
@@ -56,12 +57,30 @@ struct GenerateView: View {
                             HStack {
                                 Text(key)
                                     .font(.system(.body, design: .monospaced))
+                                    .textSelection(.enabled)
+                                Spacer()
+                                if copiedKey == key {
+                                    Label("已复制", systemImage: "checkmark.circle.fill")
+                                        .font(.caption).foregroundStyle(.green)
+                                } else {
+                                    Button {
+                                        copyOne(key)
+                                    } label: {
+                                        Image(systemName: "doc.on.doc")
+                                            .foregroundStyle(.blue)
+                                    }
+                                    .buttonStyle(.borderless)
+                                }
                             }
+                            .contentShape(Rectangle())
+                            .onTapGesture { copyOne(key) }
                         }
                         Button {
                             UIPasteboard.general.string = result.generated.joined(separator: "\n")
+                            copiedKey = "__ALL__"
+                            resetCopiedLater()
                         } label: {
-                            Label("全部复制", systemImage: "doc.on.doc")
+                            Label("全部复制", systemImage: "doc.on.doc.fill")
                         }
                     }
                 }
@@ -85,5 +104,18 @@ struct GenerateView: View {
             errorMsg = error.localizedDescription
         }
         isLoading = false
+    }
+
+    private func copyOne(_ key: String) {
+        UIPasteboard.general.string = key
+        withAnimation { copiedKey = key }
+        resetCopiedLater()
+    }
+
+    private func resetCopiedLater() {
+        Task {
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            withAnimation { copiedKey = "" }
+        }
     }
 }
