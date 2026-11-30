@@ -43,7 +43,7 @@ final class AdminAPI: ObservableObject {
         }
         let result = try JSONDecoder().decode(LoginResult.self, from: data)
         if result.ok {
-            token = result.token
+            token = result.token ?? ""
             isLoggedIn = true
             return true
         }
