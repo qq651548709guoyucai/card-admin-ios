@@ -106,6 +106,92 @@ final class AdminAPI: ObservableObject {
             throw APIError.actionFailed
         }
     }
+
+    // MARK: - App 配置
+
+    func fetchConfig() async throws -> AppConfigInfo {
+        var req = URLRequest(url: endpoint("/api/admin/config"))
+        req.setValue(token, forHTTPHeaderField: "X-Admin-Token")
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        guard let http = resp as? HTTPURLResponse, http.statusCode == 200 else {
+            throw APIError.unauthorized
+        }
+        let wrapper = try JSONDecoder().decode(ConfigWrapper.self, from: data)
+        return wrapper.config
+    }
+
+    func saveConfig(_ config: [String: String]) async throws {
+        var req = URLRequest(url: endpoint("/api/admin/config"))
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue(token, forHTTPHeaderField: "X-Admin-Token")
+        req.httpBody = try JSONSerialization.data(withJSONObject: config)
+        let (_, resp) = try await URLSession.shared.data(for: req)
+        guard let http = resp as? HTTPURLResponse, http.statusCode == 200 else {
+            throw APIError.actionFailed
+        }
+    }
+
+    // MARK: - 版本管理
+
+    func fetchVersions() async throws -> [AppVersionInfo] {
+        var req = URLRequest(url: endpoint("/api/admin/versions"))
+        req.setValue(token, forHTTPHeaderField: "X-Admin-Token")
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        guard let http = resp as? HTTPURLResponse, http.statusCode == 200 else {
+            throw APIError.unauthorized
+        }
+        let result = try JSONDecoder().decode(VersionsResult.self, from: data)
+        return result.versions
+    }
+
+    func saveVersion(_ version: String, enabled: Bool, forceUpdate: Bool, updateNote: String) async throws {
+        var req = URLRequest(url: endpoint("/api/admin/version"))
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue(token, forHTTPHeaderField: "X-Admin-Token")
+        req.httpBody = try JSONSerialization.data(withJSONObject: [
+            "version": version, "enabled": enabled,
+            "forceUpdate": forceUpdate, "updateNote": updateNote
+        ])
+        let (_, resp) = try await URLSession.shared.data(for: req)
+        guard let http = resp as? HTTPURLResponse, http.statusCode == 200 else {
+            throw APIError.actionFailed
+        }
+    }
+
+    func deleteVersion(_ version: String) async throws {
+        var req = URLRequest(url: endpoint("/api/admin/version/delete"))
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue(token, forHTTPHeaderField: "X-Admin-Token")
+        req.httpBody = try JSONSerialization.data(withJSONObject: ["version": version])
+        let (_, resp) = try await URLSession.shared.data(for: req)
+        guard let http = resp as? HTTPURLResponse, http.statusCode == 200 else {
+            throw APIError.actionFailed
+        }
+    }
+}
+
+// MARK: - 配置/版本 数据模型
+
+struct ConfigWrapper: Codable { let ok: Bool; let config: AppConfigInfo }
+
+struct AppConfigInfo: Codable {
+    let appName: String
+    let noticeText: String
+    let updateUrl: String
+}
+
+struct VersionsResult: Codable { let ok: Bool; let versions: [AppVersionInfo] }
+
+struct AppVersionInfo: Codable, Identifiable {
+    var id: String { version }
+    let version: String
+    let enabled: Bool
+    let forceUpdate: Bool
+    let updateNote: String
+    let createdAt: Int?
 }
 
 // MARK: - 数据模型
