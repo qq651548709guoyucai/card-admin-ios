@@ -8,8 +8,12 @@ on:
 jobs:
   build:
     runs-on: macos-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Install tools
         run: |
@@ -42,24 +46,17 @@ jobs:
           zip -qr CardAdmin-unsigned.ipa Payload
           ls -lh CardAdmin-unsigned.ipa
 
-      - name: Upload IPA base64 to repo
+      - name: 把 IPA 以 base64 写回仓库（绕过 artifact 下载限制）
         if: success()
         run: |
-          B64=$(base64 -i CardAdmin-unsigned.ipa)
-          PAT="${{ secrets.GITHUB_TOKEN }}"
-          SHA=$(curl -s -H "Authorization: token $PAT" -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/${{ github.repository }}/contents/dist/CardAdmin-unsigned.ipa.b64?ref=main" \
-            | python3 -c "import sys,json;d=json.load(sys.stdin);print(d.get('sha','') if isinstance(d,dict) and 'sha' in d else '')")
-          python3 -c "
-          import json
-          body={'message':'ci: upload CardAdmin IPA base64','content':'$B64','branch':'main'}
-          if '$SHA': body['sha']='$SHA'
-          json.dump(body,open('/tmp/put.json','w'))
-          "
-          curl -s -X PUT -H "Authorization: token $PAT" -H "Accept: application/vnd.github+json" \
-            -H "Content-Type: application/json" --data @/tmp/put.json \
-            "https://api.github.com/repos/${{ github.repository }}/contents/dist/CardAdmin-unsigned.ipa.b64" \
-            | python3 -c "import sys,json;d=json.load(sys.stdin);print('uploaded' if d.get('commit') else d)"
+          mkdir -p dist
+          base64 -i CardAdmin-unsigned.ipa -o dist/CardAdmin-unsigned.ipa.b64
+          ls -lh dist/CardAdmin-unsigned.ipa.b64
+          git config user.name "ci-bot"
+          git config user.email "ci-bot@users.noreply.github.com"
+          git add -f dist/CardAdmin-unsigned.ipa.b64
+          git commit -m "ci: 回传 IPA base64 [skip ci]" || true
+          git push || true
 
       - name: Upload artifact
         if: success()
